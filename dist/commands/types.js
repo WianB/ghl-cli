@@ -1,5 +1,9 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { Opts, UsageError } from '../args.js';
+// Options cli.ts reads itself, or reads only after the request is made.
+const GLOBAL_OPTS = new Set([
+    'profile', 'profiles', 'all-profiles', 'location', 'compact', 'json', 'dry-run', 'yes', 'help', 'api-version',
+]);
 export function arg(ctx, i, label) {
     const v = ctx.args[i];
     if (!v)
@@ -21,7 +25,16 @@ export function company(ctx) {
 export function req(ctx, method, path, opts = {}) {
     // --api-version overrides the Version header on any command (e.g. v3).
     const version = ctx.opt.str('api-version') ?? opts.version;
-    return ctx.client.request(method, path, { ...opts, version, query: { ...opts.query, ...extraQuery(ctx) } });
+    const query = { ...opts.query, ...extraQuery(ctx) };
+    // By now the command has read every flag it uses. Anything left over is a
+    // typo or a flag this command does not have; stop before it is silently
+    // dropped from a write.
+    const unknown = ctx.allowUnknownOptions ? [] : ctx.opt.unused().filter((k) => !GLOBAL_OPTS.has(k));
+    if (unknown.length) {
+        const cmd = ctx.command ?? 'this command';
+        throw new UsageError(`Unknown option ${unknown.map((k) => `--${k}`).join(', ')} for "${cmd}". See: ghl ${cmd} --help (or pass it through with --set key=value / -q key=value)`);
+    }
+    return ctx.client.request(method, path, { ...opts, version, query });
 }
 // `-q key=value` passes any extra query parameter straight through.
 function extraQuery(ctx) {
@@ -69,8 +82,10 @@ export function body(ctx, fields, base = {}) {
         Object.assign(out, readJson(data));
     return out;
 }
+// --data takes inline JSON, @file.json, or a plain path to a file that exists.
 export function readJson(src) {
-    const text = src.startsWith('@') ? readFileSync(src.slice(1), 'utf8') : src;
+    const file = src.startsWith('@') ? src.slice(1) : !/^\s*[{[]/.test(src) && existsSync(src) ? src : undefined;
+    const text = file ? readFileSync(file, 'utf8') : src;
     try {
         const v = JSON.parse(text);
         if (!v || typeof v !== 'object' || Array.isArray(v))

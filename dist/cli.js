@@ -28,6 +28,9 @@ export async function main(argv, deps) {
         }
         if (group === 'auth')
             return await auth(name, rest, opt, deps);
+        // `ghl profiles` / `ghl profile list` are the commands people guess first.
+        if (group === 'profiles' || group === 'profile')
+            return await auth(!name || name === 'list' ? 'list' : name, rest, opt, deps);
         let cmd;
         if (group === 'api') {
             cmd = rawApi;
@@ -58,11 +61,16 @@ export async function main(argv, deps) {
             const ctx = {
                 args, opt, profileName: r.name, profile: r.profile, dryRun: opt.bool('dry-run'),
                 client: new Client({ token: r.token, dryRun: opt.bool('dry-run'), fetchImpl: deps.fetchImpl }),
+                command: cmd === rawApi ? 'api' : `${cmd.group} ${cmd.name}`,
+                allowUnknownOptions: deps.allowUnknownOptions,
             };
             const mustConfirm = typeof cmd.confirm === 'function' ? cmd.confirm(ctx) : !!cmd.confirm;
             if (mustConfirm && !ctx.dryRun && !opt.bool('yes')) {
-                throw new UsageError(`"${cmd.group} ${cmd.name}" sends to real people, publishes, or deletes data in "${r.name}". ` +
-                    'Check it with --dry-run, then re-run with --yes.');
+                throw new UsageError(cmd === rawApi
+                    ? `"api ${(args[0] ?? '').toUpperCase()} ${args[1] ?? ''}" may change data in "${r.name}". ` +
+                        'If this request only reads (a search or list), add --read. If it really writes, check it with --dry-run, then re-run with --yes.'
+                    : `"${cmd.group} ${cmd.name}" sends to real people, publishes, or deletes data in "${r.name}". ` +
+                        'Check it with --dry-run, then re-run with --yes.');
             }
             return cmd.run(ctx);
         };
@@ -122,9 +130,9 @@ const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'];
 const rawApi = {
     group: 'api', name: '<METHOD> <path>',
     usage: "[-q key=value] [--data '{...}' | --data @body.json] [--api-version 2021-04-15] [--read] [--yes]",
-    summary: 'Call any GHL endpoint (add --api-version v3 for v3-only ones). {locationId} in the path is filled from the profile. Non-GET needs --yes unless --read.',
+    summary: 'Call any GHL endpoint (add --api-version v3 for v3-only ones). {locationId} in the path is filled from the profile. Non-GET needs --yes unless --read; a POST to a path ending in /search or /list counts as a read.',
     write: false,
-    confirm: (c) => (c.args[0] ?? '').toUpperCase() !== 'GET' && !c.opt.has('read'),
+    confirm: (c) => !rawIsRead(c),
     async run(c) {
         const method = (c.args[0] ?? '').toUpperCase();
         if (!METHODS.includes(method))
@@ -136,10 +144,17 @@ const rawApi = {
         const data = c.opt.str('data');
         return req(c, method, path, {
             body: data ? readJson(data) : undefined,
-            read: c.opt.has('read'),
+            read: rawIsRead(c),
         });
     },
 };
+// GET, --read, or a POST to a search/list endpoint (/contacts/search, /posts/list).
+function rawIsRead(c) {
+    const method = (c.args[0] ?? '').toUpperCase();
+    if (method === 'GET' || c.opt.has('read'))
+        return true;
+    return method === 'POST' && /\/(search|list)\/?(\?.*)?$/.test(c.args[1] ?? '');
+}
 // ---- auth (no API call needed except verify/test)
 async function auth(sub, args, opt, deps) {
     const { io, store } = deps;

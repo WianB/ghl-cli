@@ -32,6 +32,8 @@ export interface Deps {
   save: (d: ProfileFile) => void;
   fetchImpl?: typeof fetch;
   env?: NodeJS.ProcessEnv;
+  // Skip the unknown-option check. Only spec-check uses it: it passes every flag to every command.
+  allowUnknownOptions?: boolean;
 }
 
 export async function main(argv: string[], deps: Deps): Promise<number> {
@@ -50,6 +52,8 @@ export async function main(argv: string[], deps: Deps): Promise<number> {
       return 0;
     }
     if (group === 'auth') return await auth(name, rest, opt, deps);
+    // `ghl profiles` / `ghl profile list` are the commands people guess first.
+    if (group === 'profiles' || group === 'profile') return await auth(!name || name === 'list' ? 'list' : name, rest, opt, deps);
 
     let cmd: Cmd | undefined;
     if (group === 'api') {
@@ -82,13 +86,16 @@ export async function main(argv: string[], deps: Deps): Promise<number> {
       const ctx: Ctx = {
         args, opt, profileName: r.name, profile: r.profile, dryRun: opt.bool('dry-run'),
         client: new Client({ token: r.token, dryRun: opt.bool('dry-run'), fetchImpl: deps.fetchImpl }),
+        command: cmd === rawApi ? 'api' : `${cmd.group} ${cmd.name}`,
+        allowUnknownOptions: deps.allowUnknownOptions,
       };
       const mustConfirm = typeof cmd.confirm === 'function' ? cmd.confirm(ctx) : !!cmd.confirm;
       if (mustConfirm && !ctx.dryRun && !opt.bool('yes')) {
-        throw new UsageError(
-          `"${cmd.group} ${cmd.name}" sends to real people, publishes, or deletes data in "${r.name}". ` +
-          'Check it with --dry-run, then re-run with --yes.',
-        );
+        throw new UsageError(cmd === rawApi
+          ? `"api ${(args[0] ?? '').toUpperCase()} ${args[1] ?? ''}" may change data in "${r.name}". ` +
+            'If this request only reads (a search or list), add --read. If it really writes, check it with --dry-run, then re-run with --yes.'
+          : `"${cmd.group} ${cmd.name}" sends to real people, publishes, or deletes data in "${r.name}". ` +
+            'Check it with --dry-run, then re-run with --yes.');
       }
       return cmd.run(ctx);
     };
@@ -149,9 +156,9 @@ const METHODS: Method[] = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'];
 const rawApi: Cmd = {
   group: 'api', name: '<METHOD> <path>',
   usage: "[-q key=value] [--data '{...}' | --data @body.json] [--api-version 2021-04-15] [--read] [--yes]",
-  summary: 'Call any GHL endpoint (add --api-version v3 for v3-only ones). {locationId} in the path is filled from the profile. Non-GET needs --yes unless --read.',
+  summary: 'Call any GHL endpoint (add --api-version v3 for v3-only ones). {locationId} in the path is filled from the profile. Non-GET needs --yes unless --read; a POST to a path ending in /search or /list counts as a read.',
   write: false,
-  confirm: (c) => (c.args[0] ?? '').toUpperCase() !== 'GET' && !c.opt.has('read'),
+  confirm: (c) => !rawIsRead(c),
   async run(c) {
     const method = (c.args[0] ?? '').toUpperCase() as Method;
     if (!METHODS.includes(method)) throw new UsageError(`First argument must be one of ${METHODS.join(', ')}`);
@@ -161,10 +168,17 @@ const rawApi: Cmd = {
     const data = c.opt.str('data');
     return req(c, method, path, {
       body: data ? readJson(data) : undefined,
-      read: c.opt.has('read'),
+      read: rawIsRead(c),
     });
   },
 };
+
+// GET, --read, or a POST to a search/list endpoint (/contacts/search, /posts/list).
+function rawIsRead(c: Ctx): boolean {
+  const method = (c.args[0] ?? '').toUpperCase();
+  if (method === 'GET' || c.opt.has('read')) return true;
+  return method === 'POST' && /\/(search|list)\/?(\?.*)?$/.test(c.args[1] ?? '');
+}
 
 // ---- auth (no API call needed except verify/test)
 

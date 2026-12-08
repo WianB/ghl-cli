@@ -2,6 +2,30 @@
 
 Versions are dates. Each release is built and checked against the GoHighLevel API as published on that date.
 
+## 2026.12.8
+
+GHL's public spec repo still has not changed since 2026-06-19, so this release was also checked against the official [API changelog](https://marketplace.gohighlevel.com/docs/Changelog/index.html) for everything GHL changed since, then run live against two sub-accounts. The fixes come from two months of real use: every `ghl` call in the maintainer's agent sessions since 2026-10-07 was read back and the failures sorted into bugs and user errors.
+
+Fixed
+- A mistyped or unsupported option (`--emial`, `--qeury`) used to be dropped without a word, so a write could go out missing a field. The command now stops before sending anything and names the option. Pass extra API fields on purpose with `--set key=value` or `-q key=value`.
+- `--json` failed with "needs a value". Output is always JSON, so `--json` is now accepted and does nothing.
+- `--data path/to/file.json` was read as inline JSON and failed. A plain path to a file that exists now works the same as `@file.json`.
+- `ghl api POST .../search` was blocked by the `--yes` gate, and the message never mentioned `--read`. POSTs to paths ending in `/search` or `/list` now count as reads, and the gate message for `ghl api` points to `--read`.
+- Requests now send `User-Agent: ghl-cli/<version>`. GHL sits behind Cloudflare, which has started blocking some default client user agents.
+
+Added
+- `ghl profiles` and `ghl profile list`, the command people guessed most often, as aliases for `ghl auth list`.
+- `contacts count`: how many contacts match a search (GHL added `POST /contacts/search/count` on 2026-11-05).
+- `contacts lookup --email | --phone`: exact match by email or phone (v3, added 2026-08-12).
+- `contacts search --search-after`: paging past 10,000 results. GHL now accepts only strings here, which the flag sends.
+- `conversations message <id>`, `conversations email <emailMessageId>` and `conversations email-cancel <emailMessageId>` (needs `--yes`), which agents had been calling through `ghl api`.
+- `locations custom-field-create`, `custom-field-update` and `custom-field-delete` (needs `--yes`).
+
+Not changed, on purpose
+- `opportunities search --query` still sends `q`. GHL's changelog deprecates `q` in favour of `query` (2026-11-13), but on 2026-12-08 the live API answered `query` with 422 "property query should not exist".
+- The new v3 workflows API (2026-10-19: definitions, logs, status) answers 403 "only available to selected sub-accounts and agencies", so it has no commands yet. `ghl api ... --api-version v3` reaches it where it is enabled.
+- `contacts list`, `users list` and `emails templates` still use v2 endpoints that v3 dropped. They work on `2021-07-28`, which GHL lists as supported "until TBD".
+
 ## 2026.11.11
 
 Checked against the same GHL spec commit as 2026.10.7 (HighLevel has not changed the v2 files since 2026-06-19), now including the v3 spec files that commit added, and run live against a sub-account.

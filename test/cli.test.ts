@@ -179,8 +179,11 @@ test('conversations use API version 2021-04-15', async () => {
 
 test('opportunity update never sends contactId', async () => {
   const t = setup();
-  await t.run(['opportunities', 'update', 'O1', '--stage', 'S2', '--contact', 'C1']);
+  await t.run(['opportunities', 'update', 'O1', '--stage', 'S2']);
   assert.deepEqual(t.calls[0].body, { pipelineStageId: 'S2' });
+  // --contact is not an update field, so it is refused rather than dropped.
+  assert.equal(await t.run(['opportunities', 'update', 'O1', '--stage', 'S2', '--contact', 'C1']), 2);
+  assert.equal(t.calls.length, 1);
 });
 
 test('orders send altType=location (GHL 422s without it since late 2026)', async () => {
@@ -279,9 +282,71 @@ test('raw api fills {locationId}, and non-GET needs --yes unless --read', async 
   await t.run(['api', 'GET', '/locations/{locationId}/tags', '-q', 'x=1']);
   assert.equal(t.calls[0].url.pathname, '/locations/LOC_ECO/tags');
   assert.equal(t.calls[0].url.searchParams.get('x'), '1');
-  assert.equal(await t.run(['api', 'POST', '/contacts/search', '--data', '{"locationId":"L"}']), 2);
-  assert.equal(await t.run(['api', 'POST', '/contacts/search', '--read', '--data', '{"locationId":"L"}']), 0);
+  assert.equal(await t.run(['api', 'POST', '/contacts/upsert', '--data', '{"locationId":"L"}']), 2);
+  assert.match(t.err.join('\n'), /--read/);
+  assert.equal(await t.run(['api', 'POST', '/contacts/upsert', '--read', '--data', '{"locationId":"L"}']), 0);
   assert.deepEqual(t.calls[1].body, { locationId: 'L' });
+  // POSTs to search and list endpoints are reads without --read.
+  assert.equal(await t.run(['api', 'POST', '/contacts/search', '--data', '{"locationId":"L"}']), 0);
+  assert.equal(await t.run(['api', 'POST', '/social-media-posting/{locationId}/posts/list', '--dry-run']), 0);
+  assert.equal(t.calls.length, 4);
+});
+
+test('unknown options stop the command before anything is sent', async () => {
+  const t = setup();
+  assert.equal(await t.run(['contacts', 'create', '--first', 'Jane', '--emial', 'j@x.com']), 2);
+  assert.equal(t.calls.length, 0);
+  assert.match(t.err.join('\n'), /Unknown option --emial for "contacts create"/);
+  // Global options and --json are always fine.
+  assert.equal(await t.run(['contacts', 'search', '--json', '--compact', '-p', 'eco']), 0);
+  assert.equal(t.calls.length, 1);
+});
+
+test('ghl profiles lists accounts like auth list', async () => {
+  const t = setup();
+  assert.equal(await t.run(['profiles']), 0);
+  assert.equal(await t.run(['profile', 'list']), 0);
+  assert.match(t.out[0], /eco/);
+  assert.equal(t.out[0], t.out[1]);
+});
+
+test('--data takes a plain file path as well as @file', async () => {
+  const { mkdtempSync, writeFileSync } = await import('node:fs');
+  const { join } = await import('node:path');
+  const { tmpdir } = await import('node:os');
+  const f = join(mkdtempSync(join(tmpdir(), 'ghl-test-')), 'q.json');
+  writeFileSync(f, '{"query":"smith"}');
+  const t = setup();
+  await t.run(['contacts', 'search', '--data', f]);
+  await t.run(['contacts', 'search', '--data', '@' + f]);
+  assert.equal((t.calls[0].body as { query: string }).query, 'smith');
+  assert.deepEqual(t.calls[0].body, t.calls[1].body);
+});
+
+test('every request names the CLI in User-Agent', async () => {
+  const t = setup();
+  await t.run(['locations', 'get']);
+  assert.match(t.calls[0].headers['User-Agent'], /^ghl-cli\//);
+});
+
+test('contact count, lookup and search-after; email and custom field commands', async () => {
+  const t = setup();
+  await t.run(['contacts', 'count', '--query', 'smith', '--dry-run']);
+  assert.equal(t.calls[0].url.pathname, '/contacts/search/count');
+  await t.run(['contacts', 'lookup', '--email', 'a@b.co']);
+  assert.equal(t.calls[1].headers.Version, 'v3');
+  assert.equal(t.calls[1].url.searchParams.get('email'), 'a@b.co');
+  await t.run(['contacts', 'search', '--search-after', '1733600000000,abc']);
+  assert.deepEqual((t.calls[2].body as { searchAfter: string[] }).searchAfter, ['1733600000000', 'abc']);
+  await t.run(['conversations', 'email', 'E1']);
+  assert.equal(t.calls[3].url.pathname, '/conversations/messages/email/E1');
+  assert.equal(await t.run(['conversations', 'email-cancel', 'E1']), 2);
+  await t.run(['conversations', 'email-cancel', 'E1', '--yes']);
+  assert.equal(t.calls[4].method, 'DELETE');
+  assert.equal(t.calls[4].url.pathname, '/conversations/messages/email/E1/schedule');
+  await t.run(['locations', 'custom-field-create', '--name', 'Budget', '--type', 'numerical', '--model', 'contact']);
+  assert.deepEqual(t.calls[5].body, { name: 'Budget', dataType: 'NUMERICAL', model: 'contact' });
+  assert.equal(await t.run(['locations', 'custom-field-delete', 'F1']), 2);
 });
 
 test('agency commands use the companyId', async () => {

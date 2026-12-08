@@ -6,6 +6,8 @@
 export const BOOL_FLAGS = new Set([
     'help', 'yes', 'dry-run', 'compact', 'all-profiles', 'agency', 'token-stdin',
     'completed', 'plain-text', 'include-users', 'no-verify', 'read', 'version',
+    // Output is always JSON; agents add --json out of habit, so accept it.
+    'json',
 ]);
 const SHORT = {
     p: 'profile', l: 'location', q: 'query-param', h: 'help', y: 'yes', d: 'data',
@@ -60,15 +62,23 @@ export function parseArgs(argv) {
 export class UsageError extends Error {
 }
 // Typed accessors over the parsed option map.
+// Every read is recorded, so options nobody asked for can be reported (see unused).
 export class Opts {
     map;
+    seen = new Set();
     constructor(map) {
         this.map = map;
     }
     has(name) {
+        this.seen.add(name);
         return this.map.has(name);
     }
+    // Options that were passed but never read, e.g. a typo like --qeury.
+    unused() {
+        return [...this.map.keys()].filter((k) => !this.seen.has(k));
+    }
     str(name) {
+        this.seen.add(name);
         const v = this.map.get(name);
         return v ? v[v.length - 1] : undefined;
     }
@@ -80,6 +90,7 @@ export class Opts {
     }
     // Repeats and comma lists both work: `--tag a --tag b,c` -> [a, b, c]
     list(name) {
+        this.seen.add(name);
         const v = this.map.get(name);
         if (!v)
             return undefined;
@@ -99,6 +110,7 @@ export class Opts {
         return n;
     }
     raw(name) {
+        this.seen.add(name);
         return this.map.get(name) ?? [];
     }
 }

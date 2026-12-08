@@ -1,6 +1,6 @@
 # ghl command reference
 
-Generated from ghl 2026.11.11 (GHL API snapshot 2026-11-11). Do not edit by hand; run `npm run skill-docs`.
+Generated from ghl 2026.12.8 (GHL API snapshot 2026-12-08). Do not edit by hand; run `npm run skill-docs`.
 
 Markers: **[--yes]** refuses to run without `--yes` (reaches real people, publishes, or deletes; may depend on the options given). **[write]** changes data, so it runs on one profile at a time. **[agency]** needs an agency profile.
 
@@ -12,6 +12,12 @@ Every command also takes the global options: `-p <profile>`, `--profiles a,b`, `
   Sub-account details
 - `ghl locations custom-fields [--model contact|opportunity|all]`  
   Custom field definitions
+- `ghl locations custom-field-create --name "Budget" --type TEXT|LARGE_TEXT|NUMERICAL|PHONE|MONETORY|CHECKBOX|SINGLE_OPTIONS|MULTIPLE_OPTIONS|FLOAT|TIME|DATE|TEXTBOX_LIST|FILE_UPLOAD|SIGNATURE|RADIO [--model contact|opportunity] [--placeholder text] [--data field.json]`  
+  Create a custom field; pass dropdown options and other extras with --set / --data **[write]**
+- `ghl locations custom-field-update <id> --name "Budget" [--placeholder text] [--position 0] [--data field.json]`  
+  Rename or change a custom field (GHL needs --name every time) **[write]**
+- `ghl locations custom-field-delete <id> --yes`  
+  Delete a custom field and the values stored in it **[--yes]** **[write]**
 - `ghl locations tags`  
   All contact tags in the sub-account
 - `ghl locations list [--limit 100] [--skip 0] [--email x]`  
@@ -27,8 +33,12 @@ Every command also takes the global options: `-p <profile>`, `--profiles a,b`, `
 
 ## contacts
 
-- `ghl contacts search [--query text] [--limit 20] [--page 1] [--data filters.json]`  
-  Search contacts (name, email, phone)
+- `ghl contacts search [--query text] [--limit 20 (max 500)] [--page 1 | --search-after <sortValues>] [--data filters.json]`  
+  Search contacts (name, email, phone). Past 10,000 results, page with --search-after, passing the last result's searchAfter values
+- `ghl contacts count [--query text] [--data filters.json]`  
+  How many contacts match (same filters as search)
+- `ghl contacts lookup (--email x | --phone +61...)`  
+  Find contacts by exact email or phone (v3)
 - `ghl contacts list [--query text] [--limit 20] [--start-after-id id]`  
   List contacts (GHL has deprecated this endpoint; prefer `contacts search`)
 - `ghl contacts get <contactId>`  
@@ -100,6 +110,12 @@ Every command also takes the global options: `-p <profile>`, `--profiles a,b`, `
   Find conversations
 - `ghl conversations messages <conversationId> [--limit 20] [--type TYPE_SMS,TYPE_EMAIL] [--last-message-id id]`  
   Messages in a conversation
+- `ghl conversations message <messageId>`  
+  One message (for an email message ID use `conversations email`)
+- `ghl conversations email <emailMessageId>`  
+  One email: status, from/to, subject, body
+- `ghl conversations email-cancel <emailMessageId> --yes`  
+  Cancel a scheduled email (check `conversations email` after; GHL can lag) **[--yes]** **[write]**
 - `ghl conversations send --type SMS|Email|WhatsApp|IG|FB|Custom|Live_Chat --contact <id> (--message text | --html "<p>..</p>") [--subject] [--schedule 2026-10-08T09:00:00+10:00] --yes`  
   Send a message to a real contact **[--yes]** **[write]**
 

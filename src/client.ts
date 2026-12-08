@@ -1,5 +1,7 @@
 // Thin HTTP client for the GHL API (services.leadconnectorhq.com).
 
+import { VERSION } from './version.ts';
+
 export const BASE_URL = 'https://services.leadconnectorhq.com';
 export const DEFAULT_VERSION = '2021-07-28';
 // Calendars and conversations endpoints only accept the older version.
@@ -105,6 +107,8 @@ export class Client {
       Authorization: `Bearer ${this.cfg.token}`,
       Version: opts.version ?? DEFAULT_VERSION,
       Accept: 'application/json',
+      // GHL sits behind Cloudflare, which blocks some default client user agents.
+      'User-Agent': `ghl-cli/${VERSION}`,
     };
     let payload: string | FormData | undefined;
     if (opts.form) {

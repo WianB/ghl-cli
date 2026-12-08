@@ -26,6 +26,18 @@ export const comms = [
         }),
     },
     {
+        group: 'conversations', name: 'message', usage: '<messageId>', summary: 'One message (for an email message ID use `conversations email`)',
+        run: (c) => req(c, 'GET', `/conversations/messages/${arg(c, 0, 'messageId')}`, { version: CONVERSATIONS_VERSION }),
+    },
+    {
+        group: 'conversations', name: 'email', usage: '<emailMessageId>', summary: 'One email: status, from/to, subject, body',
+        run: (c) => req(c, 'GET', `/conversations/messages/email/${arg(c, 0, 'emailMessageId')}`, { version: CONVERSATIONS_VERSION }),
+    },
+    {
+        group: 'conversations', name: 'email-cancel', usage: '<emailMessageId> --yes', summary: 'Cancel a scheduled email (check `conversations email` after; GHL can lag)', write: true, confirm: true,
+        run: (c) => req(c, 'DELETE', `/conversations/messages/email/${arg(c, 0, 'emailMessageId')}/schedule`, { version: CONVERSATIONS_VERSION }),
+    },
+    {
         group: 'conversations', name: 'send', usage: '--type SMS|Email|WhatsApp|IG|FB|Custom|Live_Chat --contact <id> (--message text | --html "<p>..</p>") [--subject] [--schedule 2026-10-08T09:00:00+10:00] --yes', summary: 'Send a message to a real contact', write: true, confirm: true,
         replaces: ['conversations_send-a-new-message'],
         run: (c) => {

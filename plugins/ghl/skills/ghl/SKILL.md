@@ -17,7 +17,7 @@ ghl auth list
 If `ghl` is not installed, tell the user to install it and stop:
 
 ```bash
-npm install -g https://github.com/WianB/ghl-cli/archive/refs/tags/v2026.11.11.tar.gz
+npm install -g https://github.com/WianB/ghl-cli/archive/refs/tags/v2026.12.8.tar.gz
 ```
 
 `ghl auth list` shows each profile, its kind (`location` for a sub-account, `agency` for an agency), the default (marked `*`) and whether its token is saved. Pick the profile that matches the client the user named. If it is ambiguous, ask which account they mean before doing anything that writes.

@@ -50,6 +50,9 @@ const KNOWN = [
   /^conversations send .*missing required body "(subType|status)"/, // only needed for custom providers
   /^blogs post-update .*missing required body/, // the CLI sends only what you pass; see command help
   /^payments orders? .*unknown query param "altType"/, // spec omits it, but the live API 422s without it (checked 2026-11-11)
+  // Added by GHL after the public spec's last update (changelog 2026-11-05 and 2026-08-12); both checked live 2026-12-08.
+  /^contacts count: POST \/contacts\/search\/count NOT IN V2 SPEC/,
+  /^contacts lookup .*unknown query param/,
 ];
 
 // ---- load specs
@@ -91,9 +94,9 @@ for (const f of readdirSync(join(CLI, 'src/commands')).filter((f) => !['types.ts
 }
 const SKIP = new Set(['html-file', 'data', 'set', 'location', 'profile', 'company', 'status', 'type', 'schedule', 'include-users', 'completed', 'plain-text', 'prop', 'source']);
 const DATE = new Set(['start', 'end', 'from', 'to', 'due', 'published-at', 'date', 'end-date']);
-const NUM = new Set(['limit', 'offset', 'skip', 'page', 'value', 'start-after', 'start-after-date']);
+const NUM = new Set(['limit', 'offset', 'skip', 'page', 'value', 'start-after', 'start-after-date', 'position']);
 const STATUS: Record<string, string> = { blogs: 'DRAFT', social: 'draft', opportunities: 'open', conversations: 'all', payments: 'paid', calendars: 'confirmed', emails: 'all' };
-const TYPE: Record<string, string> = { conversations: 'SMS', emails: 'html', social: 'post', media: 'file' };
+const TYPE: Record<string, string> = { conversations: 'SMS', emails: 'html', social: 'post', media: 'file', locations: 'TEXT' };
 
 function sample(flag: string, group: string): string {
   if (DATE.has(flag)) return group === 'opportunities' ? '10-01-2026' : '2026-10-01T00:00:00Z';
@@ -112,6 +115,7 @@ const fakeFetch = (async (u: string, init: any) => {
 }) as typeof fetch;
 
 const deps = {
+  allowUnknownOptions: true,
   io: { out: () => {}, err: (s: string) => errs.push(s), readSecret: async () => '' },
   store: { get: () => 'pit-x', set() {}, remove() {} },
   load: () => ({ default: 'loc', profiles: { loc: { kind: 'location', locationId: 'LOC1' }, ag: { kind: 'agency', companyId: 'CO1' } } }),

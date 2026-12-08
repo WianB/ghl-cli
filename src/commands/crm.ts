@@ -3,6 +3,10 @@
 import type { Cmd, Ctx, FieldMap } from './types.ts';
 import { UsageError } from '../args.ts';
 import { arg, body, company, loc, query, req } from './types.ts';
+import { V3_VERSION } from '../client.ts';
+
+const FIELD_TYPES = ['TEXT', 'LARGE_TEXT', 'NUMERICAL', 'PHONE', 'MONETORY', 'CHECKBOX', 'SINGLE_OPTIONS', 'MULTIPLE_OPTIONS', 'FLOAT', 'TIME', 'DATE', 'TEXTBOX_LIST', 'FILE_UPLOAD', 'SIGNATURE', 'RADIO'];
+const FIELD_FIELDS: FieldMap = { name: ['name'], placeholder: ['placeholder'], position: ['position', 'n'], model: ['model'] };
 
 const CONTACT_FIELDS: FieldMap = {
   first: ['firstName'],
@@ -46,6 +50,21 @@ export const crm: Cmd[] = [
     run: (c) => req(c, 'GET', `/locations/${loc(c)}/customFields`, { query: query(c, { model: ['model'] }) }),
   },
   {
+    group: 'locations', name: 'custom-field-create', usage: `--name "Budget" --type ${FIELD_TYPES.join('|')} [--model contact|opportunity] [--placeholder text] [--data field.json]`, summary: 'Create a custom field; pass dropdown options and other extras with --set / --data',
+    write: true,
+    run: (c) => req(c, 'POST', `/locations/${loc(c)}/customFields`, {
+      body: body(c, FIELD_FIELDS, { name: c.opt.need('name'), dataType: c.opt.need('type').toUpperCase() }),
+    }),
+  },
+  {
+    group: 'locations', name: 'custom-field-update', usage: '<id> --name "Budget" [--placeholder text] [--position 0] [--data field.json]', summary: 'Rename or change a custom field (GHL needs --name every time)', write: true,
+    run: (c) => req(c, 'PUT', `/locations/${loc(c)}/customFields/${arg(c, 0, 'id')}`, { body: body(c, FIELD_FIELDS, { name: c.opt.need('name') }) }),
+  },
+  {
+    group: 'locations', name: 'custom-field-delete', usage: '<id> --yes', summary: 'Delete a custom field and the values stored in it', write: true, confirm: true,
+    run: (c) => req(c, 'DELETE', `/locations/${loc(c)}/customFields/${arg(c, 0, 'id')}`),
+  },
+  {
     group: 'locations', name: 'tags', usage: '', summary: 'All contact tags in the sub-account',
     run: (c) => req(c, 'GET', `/locations/${loc(c)}/tags`),
   },
@@ -58,11 +77,25 @@ export const crm: Cmd[] = [
 
   // ---- contacts
   {
-    group: 'contacts', name: 'search', usage: '[--query text] [--limit 20] [--page 1] [--data filters.json]', summary: 'Search contacts (name, email, phone)',
-    run: (c) => req(c, 'POST', '/contacts/search', {
-      read: true,
-      body: body(c, { query: ['query'], limit: ['pageLimit', 'n'], page: ['page', 'n'] }, { locationId: loc(c), pageLimit: 20 }),
-    }),
+    group: 'contacts', name: 'search', usage: '[--query text] [--limit 20 (max 500)] [--page 1 | --search-after <sortValues>] [--data filters.json]', summary: 'Search contacts (name, email, phone). Past 10,000 results, page with --search-after, passing the last result\'s searchAfter values',
+    run: (c) => {
+      const b = body(c, { query: ['query'], limit: ['pageLimit', 'n'], page: ['page', 'n'] }, { locationId: loc(c), pageLimit: 20 });
+      // GHL accepts only strings here since 2026-11-05.
+      const after = c.opt.list('search-after');
+      if (after) b.searchAfter = after;
+      return req(c, 'POST', '/contacts/search', { read: true, body: b });
+    },
+  },
+  {
+    group: 'contacts', name: 'count', usage: '[--query text] [--data filters.json]', summary: 'How many contacts match (same filters as search)',
+    run: (c) => req(c, 'POST', '/contacts/search/count', { read: true, body: body(c, { query: ['query'] }, { locationId: loc(c) }) }),
+  },
+  {
+    group: 'contacts', name: 'lookup', usage: '(--email x | --phone +61...)', summary: 'Find contacts by exact email or phone (v3)',
+    run: (c) => {
+      if (!c.opt.has('email') && !c.opt.has('phone')) throw new UsageError('Pass --email or --phone');
+      return req(c, 'GET', '/contacts/lookup', { version: V3_VERSION, query: query(c, { email: ['email'], phone: ['phone'] }, { locationId: loc(c) }) });
+    },
   },
   {
     group: 'contacts', name: 'list', usage: '[--query text] [--limit 20] [--start-after-id id]', summary: 'List contacts (GHL has deprecated this endpoint; prefer `contacts search`)',
